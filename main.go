@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"os"
 
-	_ "github.com/go-sql-driver/mysql"
 	"github.com/gorilla/mux"
+	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/joho/godotenv"
 )
 
@@ -18,15 +18,16 @@ func main() {
 		log.Println("Warning: .envファイルが見つかりません")
 	}
 
-	dsn := fmt.Sprintf("%s:%s@tcp(%s:%s)/%s?parseTime=true&charset=utf8mb4",
-		os.Getenv("DB_USER"),
-		os.Getenv("DB_PASS"),
+	dsn := fmt.Sprintf(
+		"host=%s port=%s user=%s password=%s dbname=%s sslmode=require",
 		os.Getenv("DB_HOST"),
 		os.Getenv("DB_PORT"),
+		os.Getenv("DB_USER"),
+		os.Getenv("DB_PASS"),
 		os.Getenv("DB_NAME"),
 	)
 
-	db, err := sql.Open("mysql", dsn)
+	db, err := sql.Open("pgx", dsn)
 	if err != nil {
 		log.Fatalf("DB接続失敗: %v", err)
 	}
@@ -48,5 +49,11 @@ func main() {
 	r.HandleFunc("/getroom", handlers.Get)
 	r.HandleFunc("/ws", handlers.HandleConnections)
 
-	log.Fatal(http.ListenAndServe("0.0.0.0:8080", r))
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "8080"
+	}
+
+	log.Printf("Server listening on :%s", port)
+	log.Fatal(http.ListenAndServe("0.0.0.0:"+port, r))
 }
