@@ -1,3 +1,76 @@
+package models
+
+import (
+	"database/sql"
+	"encoding/json"
+	"log"
+	"sync"
+	"time"
+
+	"github.com/gorilla/websocket"
+)
+
+type Room struct {
+	ID string `json:"id"`
+}
+
+type RoomPlayer struct {
+	RoomID   string `json:"room_id"`
+	PlayerID string `json:"player_id"`
+}
+
+type Ranking struct {
+	Score    int    `json:"score"`
+	PlayerID string `json:"player_id"`
+}
+
+type WsRoom struct {
+	Players map[*websocket.Conn]*Player
+	Mutex   sync.Mutex
+}
+
+func (room *WsRoom) AddPlayer(conn *websocket.Conn, player *Player) {
+	room.Mutex.Lock()
+	defer room.Mutex.Unlock()
+	room.Players[conn] = player
+}
+
+func (room *WsRoom) RemovePlayer(conn *websocket.Conn) {
+	room.Mutex.Lock()
+	defer room.Mutex.Unlock()
+	delete(room.Players, conn)
+}
+
+func (room *WsRoom) BroadcastToAll(msg interface{}, exclude *websocket.Conn) {
+	messageBytes, err := json.Marshal(msg)
+	if err != nil {
+		log.Printf("JSON Marshal error: %v", err)
+		return
+	}
+
+	room.Mutex.Lock()
+	var toRemove []*websocket.Conn
+
+	for conn := range room.Players {
+		if conn == exclude {
+			continue // 自分には送らない
+		}
+		if err := conn.WriteMessage(websocket.TextMessage, messageBytes); err != nil {
+			log.Printf("送信エラー、接続削除予定: %v", err)
+			toRemove = append(toRemove, conn)
+		}
+	}
+
+	for _, conn := range toRemove {
+		delete(room.Players, conn)
+	}
+	room.Mutex.Unlock()
+
+	for _, conn := range toRemove {
+		conn.Close()
+	}
+}
+
 func InsertRoom(db *sql.DB, room Room) error {
 	_, err := db.Exec(
 		"INSERT INTO rooms (id) VALUES ($1)",
