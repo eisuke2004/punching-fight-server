@@ -14,15 +14,16 @@ type Player struct {
 
 func InsertPlayer(db *sql.DB, player Player) error {
 	_, err := db.Exec(
-		"INSERT INTO players(id,name,password)VALUES(?,?,?)",
+		"INSERT INTO players (id, name, password) VALUES ($1, $2, $3)",
 		player.ID,
 		player.Name,
-		player.Password)
+		player.Password,
+	)
 	return err
 }
 
 func GetPlayer(db *sql.DB, name string) (*Player, error) {
-	row := db.QueryRow("SELECT id, name, password FROM players WHERE name = ?", name)
+	row := db.QueryRow("SELECT id, name, password FROM players WHERE name = $1", name)
 	player := &Player{}
 
 	if err := row.Scan(&player.ID, &player.Name, &player.Password); err != nil {
